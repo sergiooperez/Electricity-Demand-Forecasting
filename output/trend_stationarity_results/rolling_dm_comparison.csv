@@ -1,0 +1,2 @@
+evaluation_period,forecast_horizon,paired_forecasts,sarima_mae_million_mwh,naive_mae_million_mwh,sarima_rmse_million_mwh,naive_rmse_million_mwh,dm_statistic,p_value,mean_squared_loss_difference,significant_at_5_percent
+2018-2019,1,24,1.664248846076183,2.184465125,2.095345680715075,2.861649136852363,-1.9401704750478512,0.06471629993282184,-3798562260756.5547,False

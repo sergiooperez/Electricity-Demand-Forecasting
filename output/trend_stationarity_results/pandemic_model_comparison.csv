@@ -1,0 +1,3 @@
+Model,MAE_million_MWh,RMSE_million_MWh,Mean_error_million_MWh,Underpredicted_months
+Weather only,7.849186237409408,8.739891264881926,7.849186237409408,48
+Weather + pandemic,9.421879987730073,10.384488126820777,9.421879987730073,48

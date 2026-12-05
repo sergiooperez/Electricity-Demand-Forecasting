@@ -1,0 +1,6 @@
+Metric,Value
+MAE (Million MWh),9.815007630780888
+RMSE (Million MWh),10.703039896756245
+95% Interval Coverage (%),41.66666666666667
+Months Above Upper 95%,28.0
+Months Below Lower 95%,0.0

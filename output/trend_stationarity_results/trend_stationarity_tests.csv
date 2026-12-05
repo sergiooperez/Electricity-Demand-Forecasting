@@ -1,0 +1,3 @@
+series,ADF statistic,ADF p-value,ADF lags,KPSS statistic,KPSS p-value (table bound if .01/.10),KPSS lags
+"Log sales, raw monthly",-2.1943390768038338,0.4930371844445399,14,0.04809956239420619,0.1,3
+"Log sales, monthly means removed",-5.023207196543091,0.0001866272351914585,0,0.23647621264008517,0.01,7
