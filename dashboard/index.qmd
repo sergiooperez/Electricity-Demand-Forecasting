@@ -1,0 +1,412 @@
+---
+title: "Forecasting U.S. Commercial Electricity Demand"
+author: "Sergio O. Perez | UTEP | ECON 5371"
+
+format:
+  dashboard:
+    theme: cosmo
+    orientation: rows
+    scrolling: true
+    embed-resources: true
+    nav-buttons:
+      - icon: github
+        href: https://github.com/sergiooperez/Electricity-Demand-Forecasting
+
+      - icon: file-earmark-text
+        href: https://github.com/sergiooperez/Electricity-Demand-Forecasting/blob/main/paper/Forecasting_Electricity_Demand_Sergio_O_Perez.pdf
+
+jupyter: python3
+
+execute:
+  echo: false
+  warning: false
+---
+
+```{python}
+#| include: false
+
+from pathlib import Path
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+ROOT = Path("..")
+
+DATA = ROOT / "data" / "clean"
+
+OUT = ROOT / "output" / "trend_stationarity_results"
+
+df = pd.read_csv(
+    DATA / "commercial_electricity_2010_2025.csv",
+    parse_dates=["date"]
+)
+
+df = df.set_index("date").sort_index()
+
+forecasts = pd.read_csv(
+    OUT / "post2022_rolling_forecasts.csv",
+    parse_dates=["date"]
+)
+
+n_obs = len(df)
+
+sample_period = (
+    f"{df.index.min().year}–"
+    f"{df.index.max().year}"
+)
+
+fixed_rmse = np.sqrt(
+    np.mean(
+        (
+            forecasts["actual_mwh"]
+            - forecasts["fixed_forecast_mwh"]
+        ) ** 2
+    )
+) / 1e6
+
+rolling_rmse = np.sqrt(
+    np.mean(
+        (
+            forecasts["actual_mwh"]
+            - forecasts["rolling_forecast_mwh"]
+        ) ** 2
+    )
+) / 1e6
+
+from statsmodels.tsa.statespace.sarimax import SARIMAX
+
+train = df.loc[:"2021-12", "sales_mwh"]
+
+test = df.loc["2022-01":"2025-12", "sales_mwh"]
+
+model = SARIMAX(
+    np.log(train),
+    order=(0, 1, 1),
+    seasonal_order=(0, 1, 1, 12),
+    trend="n",
+    enforce_stationarity=True,
+    enforce_invertibility=True
+)
+
+fit = model.fit(disp=False)
+
+assert fit.mle_retvals["converged"]
+
+forecast = fit.get_forecast(
+    steps=len(test)
+)
+
+point = np.exp(forecast.predicted_mean) / 1e6
+
+ci80 = np.exp(
+    forecast.conf_int(alpha=0.20)
+) / 1e6
+
+ci95 = np.exp(
+    forecast.conf_int(alpha=0.05)
+) / 1e6
+
+
+from IPython.display import display
+validation = pd.read_csv(OUT / "pre2020_validation.csv")
+dm = pd.read_csv(OUT / "rolling_dm_comparison.csv")
+performance = pd.DataFrame([
+    {"Model": label, "MAE (million MWh)": err.abs().mean()/1e6,
+     "RMSE (million MWh)": np.sqrt((err**2).mean())/1e6,
+     "Underpredicted months": int((err>0).sum())}
+    for label, err in [
+        ("Fixed-origin SARIMA", forecasts["actual_mwh"]-forecasts["fixed_forecast_mwh"]),
+        ("Rolling-origin SARIMA", forecasts["actual_mwh"]-forecasts["rolling_forecast_mwh"]),
+        ("Fixed-origin seasonal naive", forecasts["actual_mwh"].reset_index(drop=True) - pd.Series(np.resize(train.iloc[-12:].to_numpy(), len(forecasts))))
+    ]
+])
+
+```
+
+# Research Overview {scrolling="false"}
+
+## Row {height=20%}
+
+```{python}
+#| content: valuebox
+#| title: "Monthly Observations"
+#| icon: database
+#| color: primary
+
+dict(value=n_obs)
+```
+
+```{python}
+#| content: valuebox
+#| title: "Sample Period"
+#| icon: calendar3
+#| color: primary
+
+dict(value=sample_period)
+```
+
+```{python}
+#| content: valuebox
+#| title: "Fixed RMSE (million MWh)"
+#| icon: graph-up
+#| color: warning
+
+dict(value=f"{fixed_rmse:.4f}")
+```
+
+```{python}
+#| content: valuebox
+#| title: "Rolling RMSE (million MWh)"
+#| icon: graph-down
+#| color: warning
+
+dict(value=f"{rolling_rmse:.4f}")
+```
+
+
+## Row {height=55%}
+
+```{python}
+#| title: "Monthly U.S. Commercial Electricity Sales"
+fig, ax = plt.subplots(figsize=(11, 4))
+ax.plot(df.index, df["sales_mwh"] / 1e6, color="#041E42", linewidth=1.4)
+ax.set_xlabel("Year")
+ax.set_ylabel("Electricity sales (million MWh)")
+ax.set_xlim(df.index.min(), df.index.max())
+ax.grid(alpha=0.25)
+fig.tight_layout()
+plt.show()
+```
+
+## Row {height=25%}
+
+::: {.card title="Research Question"}
+
+To what extent can historical U.S. commercial electricity-sales patterns forecast future electricity consumption, and do observed sales during the recent expansion of data-center activity fall outside forecast intervals estimated from earlier demand patterns?
+
+:::
+
+# Forecasting Results {scrolling="true"}
+
+## Row {height="500px"}
+
+```{python}
+#| title: "Fixed-Origin SARIMA Forecast with Prediction Intervals"
+
+fig, ax = plt.subplots(figsize=(11, 5))
+
+ax.fill_between(
+    test.index,
+    ci95.iloc[:, 0].to_numpy(),
+    ci95.iloc[:, 1].to_numpy(),
+    color="#041E42",
+    alpha=0.12,
+    label="95% prediction interval"
+)
+
+ax.fill_between(
+    test.index,
+    ci80.iloc[:, 0].to_numpy(),
+    ci80.iloc[:, 1].to_numpy(),
+    color="#041E42",
+    alpha=0.25,
+    label="80% prediction interval"
+)
+
+ax.plot(
+    test.index,
+    point,
+    color="#FF8200",
+    linewidth=1.8,
+    label="Fixed-origin forecast"
+)
+
+ax.plot(
+    test.index,
+    test / 1e6,
+    color="#041E42",
+    linewidth=2,
+    label="Actual electricity sales"
+)
+
+ax.set_xlabel("Year")
+
+ax.set_ylabel("Million MWh")
+
+ax.legend(loc="upper left")
+
+ax.grid(alpha=0.2)
+
+fig.tight_layout()
+
+plt.show()
+```
+
+## Row {height="450px"}
+
+::: {.card title="Fixed versus Rolling-Origin Forecasts"}
+
+![](../output/trend_stationarity_results/post2022_rolling_comparison.png)
+
+:::
+
+## Row {.flow}
+
+```{python}
+#| title: "Forecast Performance"
+display(performance.round(4))
+```
+
+::: {.card title="Interpretation"}
+
+Fixed-origin and rolling-origin forecasts use different information sets and forecast horizons. The seasonal-naive benchmark repeats the last observed seasonal cycle from the estimation period. The exponentiated log-scale point forecast is a conditional median under Gaussian log errors. Interval exceedances are model-dependent.
+
+:::
+
+# Data Analysis
+
+## Row {.flow}
+
+```{python}
+#| title: "Descriptive Statistics (million MWh)"
+display((df["sales_mwh"]/1e6).describe().to_frame("Million MWh").round(4))
+```
+
+```{python}
+#| title: "Research Data"
+display(pd.DataFrame({"Characteristic": ["Sample", "Frequency", "Observations", "Training observations", "Evaluation observations", "Primary source"], "Description": [f"{df.index.min():%B %Y}–{df.index.max():%B %Y}", "Monthly", len(df), len(train), len(test), "EIA"]}))
+```
+
+## Row {height="450px"}
+
+::: {.card title="EIA and FRED Comparison"}
+
+![](../output/fred_eia_comparison.png)
+
+:::
+
+# Methodology {scrolling="true"}
+
+## Row {.flow}
+
+::: {.card title="Selected Forecasting Model"}
+
+**SARIMA(0,1,1)(0,1,1,12)**
+
+The model was selected using pre-2020 rolling-origin forecast validation. Errors are measured in million MWh.
+
+:::
+
+## Row {.flow}
+
+```{python}
+#| title: "Pre-2020 Model Validation"
+display(validation.round(4))
+```
+
+## Row {.flow}
+
+```{python}
+#| title: "Diebold–Mariano Forecast Comparison (pre-2020 validation)"
+display(dm.round(4))
+```
+
+## Row {height="400px"}
+
+::: {.card title="ACF"}
+
+![](../output/historical_replication/figure2_acf.png)
+
+:::
+
+::: {.card title="PACF"}
+
+![](../output/historical_replication/figure3_pacf.png)
+
+:::
+
+# Robustness Analysis
+
+## Row {height="450px"}
+
+::: {.card title="Weather Robustness"}
+
+![](../output/trend_stationarity_results/weather_model_comparison.png)
+
+:::
+
+## Row {height="450px"}
+
+::: {.card title="Pandemic Robustness"}
+
+![](../output/trend_stationarity_results/pandemic_model_comparison.png)
+
+:::
+
+## Row {.flow}
+
+```{python}
+#| title: "Weather forecast accuracy"
+display(pd.read_csv(OUT / "weather_model_comparison.csv").round(4))
+```
+
+## Row {.flow}
+
+```{python}
+#| title: "Pandemic forecast accuracy"
+display(pd.read_csv(OUT / "pandemic_model_comparison.csv").round(4))
+```
+
+::: {.card title="Interpretation"}
+
+Weather-adjusted forecasts condition on realized weather. Rolling forecasts use updated information and shorter forecast horizons. The temporary pandemic intervention does not identify the full post-pandemic recovery.
+
+:::
+
+# Conclusions
+
+## Row {.flow}
+
+::: {.card title="Principal Findings"}
+
+- Historical electricity sales exhibit strong seasonality.
+- Fixed-origin forecasts underpredicted 47 of 48 months.
+- Weather adjustment did not eliminate underprediction.
+- Pandemic adjustment did not eliminate the forecast gap.
+- Rolling-origin forecasts substantially reduced errors.
+- Prediction interval exceedances depend on model specification.
+
+:::
+
+## Row {.flow}
+
+::: {.card title="Research Limitations"}
+
+The findings do not establish that AI or data-center
+expansion caused increased electricity demand.
+
+Commercial economic activity, post-pandemic recovery,
+weather, and other structural changes may contribute
+to the observed forecast errors.
+
+:::
+
+# Replication
+
+## Row {.flow}
+
+::: {.card title="Previously verified replication results"}
+
+| Verification | Result |
+|---|---:|
+| EIA observations verified | 192/192 |
+| Missing observations | 0 |
+| Maximum extraction difference | 0 MWh |
+| Historical tables reproduced exactly | 9/9 |
+| Historical output files generated | 14 |
+
+These are documented results of the earlier local verification, not a new verification performed during dashboard rendering. All nine historical statistical tables matched their
+original counterparts byte for byte in the local
+Python environment.
+
+:::
