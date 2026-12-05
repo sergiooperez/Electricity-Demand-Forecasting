@@ -7,6 +7,16 @@
 **Course:** ECON 5371 — Time-Series Forecasting  
 **Year:** 2026  
 
+## Research Deliverables
+
+- [Interactive Research Dashboard](https://sergiooperez.github.io/Electricity-Demand-Forecasting/)
+- [Final Research Paper](paper/Forecasting_Electricity_Demand_Sergio_O_Perez.pdf)
+- [Python Replication Scripts](code/)
+- [Original Source Data](data/raw/)
+- [Cleaned Research Data](data/clean/)
+- [Statistical Results and Figures](output/)
+- [Software Requirements](requirements.txt)
+
 ## 1. Project Description
 
 This research examines whether historical patterns in U.S. commercial electricity sales can accurately forecast electricity consumption during the recent expansion of artificial intelligence and data-center activity.
